@@ -1,8 +1,8 @@
-"""Reload just this add-on after a local C++BLEND 2.2.1 upgrade in a running Blender."""
+"""Reload just this add-on after a local C++BLEND 2.3.0 upgrade in a running Blender."""
 def activate():
     import bpy,importlib,sys
     package=sys.modules[__package__]
-    if package.bl_info['version']>=(2,2,1):return 'C++BLEND actif'
+    if package.bl_info['version']>=(2,3,0):return 'C++BLEND actif'
     scene=bpy.context.scene
     live=package.live
     if live.busy() or bpy.context.mode!='OBJECT':raise RuntimeError('Attendre la fin du calcul et repasser en mode Objet')

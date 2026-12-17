@@ -10,7 +10,11 @@ subprocess.run([sys.executable,script,'--bridge',folder,out],check=True)
 previous=root/'MotionBridgeV2'/'Cache'/folder
 existing=sorted((p.parent for p in previous.glob('*/ready')),key=lambda p:p.stat().st_mtime,reverse=True)
 def digest(path):
-    with path.open('rb') as f:return hashlib.file_digest(f,'sha256').digest()
+    # The system Python supplied with Apple command line tools may predate 3.11.
+    h=hashlib.sha256()
+    with path.open('rb') as f:
+        for chunk in iter(lambda:f.read(1048576),b''):h.update(chunk)
+    return h.digest()
 if existing:
     for p in dest.iterdir():
         if p.suffix not in ('.mdd','.bin'):continue

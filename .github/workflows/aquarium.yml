@@ -1,0 +1,54 @@
+name: Aquarium on macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/aquarium.yml"
+      - "MotionBridgeV2/**"
+      - "cpp-motion-guide/**"
+      - "motion.py"
+      - "Test.command"
+permissions:
+  contents: read
+jobs:
+  aquarium:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check Blender ZIP and video tools
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          python3 MotionBridgeV2/package_addon.py --check
+          if ! command -v ffmpeg || ! command -v ffprobe; then brew install ffmpeg; fi
+          python3 motion.py --check --renderer cpu
+          python3 motion.py --check --renderer metal
+      - name: Mount Blender 5.2.1 LTS
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://download.blender.org/release/Blender5.2/blender-5.2.1-macos-arm64.dmg -o blender.dmg
+          echo "6409e21de80994db5f4c4a34486b6fd43cea21085b912f7491c53e923acb65a3  blender.dmg" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/blender"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/blender" blender.dmg
+          echo "BLENDER=$RUNNER_TEMP/blender/Blender.app/Contents/MacOS/Blender" >> "$GITHUB_ENV"
+      - name: Render one frame with automatic Metal or CPU selection
+        run: python3 motion.py aquarium_etoile --frames 1
+      - name: Install ZIP and sync Blender to C++ and back with a full CPU render
+        env:
+          CPLUSPLUSBLEND_RENDERER: cpu
+        run: bash Test.command
+      - name: Diagnostics
+        if: failure()
+        run: |
+          for f in bridge-error.log MotionBridgeV2/erreur.log; do
+            if test -f "$f"; then tail -c 3000 "$f"; fi
+          done

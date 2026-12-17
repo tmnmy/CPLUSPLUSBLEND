@@ -1,5 +1,5 @@
-"""Run in an isolated Blender 5.2 UI process with factory startup and MG_TEST set to the workspace test folder."""
-import bpy,sys,os,time,uuid,traceback,shutil,json
+"""Run in an isolated Blender 5.2 process with factory startup and MG_TEST set to the workspace test folder."""
+import platform,bpy,sys,os,time,uuid,traceback,shutil,json
 from pathlib import Path
 base=Path(__file__).resolve().parent
 tmp=Path(os.environ['MG_TEST'])
@@ -21,9 +21,11 @@ edits=film/'edits.hpp'
 edits.write_text('const vector<Key> edits[Count]={};\nconstexpr char assetData[]=R"MG2(0\n)MG2";\n',encoding="ascii")
 record(name)
 def test():
-    assert bpy.ops.preferences.addon_install(filepath=str(base/'C++BLEND-2.2.1.zip'),overwrite=False)=={'FINISHED'}
+    assert bpy.ops.preferences.addon_install(filepath=str(base/'CPLUSPLUSBLEND-2.3.0.zip'),overwrite=False)=={'FINISHED'}
     assert bpy.ops.preferences.addon_enable(module='motion_guide_v2')=={'FINISHED'}
-    from motion_guide_v2 import live,core,meshes
+    from motion_guide_v2 import live,core,meshes,bl_info
+    assert bl_info['version']==(2,3,0)
+    record('runtime', sys.platform, platform.machine(), bpy.app.version_string, core.runtime()[0])
     record('addon',core.__file__)
     assert Path(core.__file__).resolve().is_relative_to(tmp.resolve())
     ctx.scene.mg2.source=str(src)
@@ -33,7 +35,7 @@ def test():
     assert bpy.ops.mg2.toggle()=={'FINISHED'}
     assert bpy.app.timers.is_registered(live.timer)
     def wait(cond):
-        limit=time.monotonic()+90
+        limit=time.monotonic()+240
         last=''
         while not cond():
             current=live.status(ctx.scene)
@@ -112,11 +114,14 @@ def test():
     obj.data.update()
     yield from wait(lambda:edits.read_bytes()!=v and not live.busy())
     record('vertex edit ok')
+    new.mg2_output=str(tmp/'Rendus aquarium')
     assert bpy.ops.mg2.sync(action='RENDER')=={'FINISHED'}
     video=Path(new.mg2.movie)
     meta=json.loads(video.with_suffix('.json').read_text())
     assert int(meta['video']['nb_read_frames'])==120
-    shutil.copyfile(video,tmp/'Test.mp4')
+    assert core.last_dir(new).resolve()==(tmp/'Rendus aquarium').resolve()
+    assert abs(float(meta['video']['duration'])-5)<1.e-5
+    record('render',meta['adapter'],video)
     removed_uid=uid()
     bpy.data.objects.remove(obj,do_unlink=True)
     yield from wait(lambda:removed_uid not in edits.read_text() and not live.busy())
@@ -129,7 +134,8 @@ def test():
     record('conflict ok')
     assert bpy.ops.preferences.addon_disable(module='motion_guide_v2')=={'FINISHED'}
     assert not bpy.app.timers.is_registered(live.timer) and not hasattr(bpy.types.Scene,'mg2')
-    report=dict(automatic_in_place=2,manual_in_place=1,scene_count_delta=len(bpy.data.scenes)-count,object_ids_preserved=True,selection_frame_camera_preserved=True,star_action_preserved=True,blender=bpy.app.version_string,auto_push=True,auto_pull=True,triangles=polys,
+    report=dict(platform=sys.platform,arch=platform.machine(),background=bpy.app.background,
+                renderer=meta.get('renderer','d3d11'),adapter=meta['adapter'],automatic_in_place=2,manual_in_place=1,scene_count_delta=len(bpy.data.scenes)-count,object_ids_preserved=True,selection_frame_camera_preserved=True,star_action_preserved=True,blender=bpy.app.version_string,auto_push=True,auto_pull=True,triangles=polys,
                 materials=5,animated_pose_frame60=True,cpp_lens=16,blender_offset=3,reloaded_lens=19,
                 chest_x=1.27,vertex_update=True,delete=True,conflict=True,scrub=True,unregister=True,
                 video=meta['video'],sha256=meta['mp4_sha256'])
@@ -144,4 +150,17 @@ def step():
     except Exception:record(traceback.format_exc())
     bpy.ops.wm.quit_blender()
     return None
-bpy.app.timers.register(step,first_interval=.6)
+if bpy.app.background:
+    # Blender's UI event loop is stopped in background mode. Drive the same
+    # timer callback synchronously on the main thread, keeping real subprocesses.
+    next_tick=0
+    for delay in it:
+        from motion_guide_v2 import live
+        until=time.monotonic()+delay
+        while time.monotonic()<until:
+            if time.monotonic()>=next_tick and bpy.app.timers.is_registered(live.timer):
+                interval=live.timer()
+                next_tick=time.monotonic()+(interval or .45)
+            time.sleep(.05)
+else:
+    bpy.app.timers.register(step,first_interval=.6)

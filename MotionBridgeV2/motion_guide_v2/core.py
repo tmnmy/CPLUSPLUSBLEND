@@ -1,6 +1,6 @@
 """Motion Guide V2. Only user-triggered operations compile trusted local C++."""
 from pathlib import Path
-import datetime, hashlib, math, os, re, shutil, subprocess, uuid
+import datetime, hashlib, math, os, re, shutil, subprocess, sys, uuid
 import bpy
 import numpy as np
 from mathutils import Matrix
@@ -27,12 +27,30 @@ def signature(folder):
             h.update(path.relative_to(folder).as_posix().encode()+b'\0'+path.read_bytes())
     return h.hexdigest()
 
+def runtime():
+    """Use a system interpreter, even when Blender starts outside a terminal."""
+    env = os.environ.copy()
+    for key in ('PYTHONHOME', 'PYTHONPATH'):
+        env.pop(key, None)
+    env['PYTHONIOENCODING'] = 'utf-8'
+    paths = env.get('PATH', os.defpath).split(os.pathsep)
+    names = ('python.exe', 'python3.exe')
+    if sys.platform == 'darwin':
+        # Finder does not inherit the user's shell configuration.
+        paths += ['/opt/homebrew/bin', '/usr/local/bin',
+                  '/Library/Frameworks/Python.framework/Versions/Current/bin',
+                  '/usr/bin', '/bin']
+        names = ('python3',)
+    env['PATH'] = os.pathsep.join(dict.fromkeys(d for d in paths if d))
+    override = env.get('CPLUSPLUSBLEND_PYTHON')
+    for name in ((override,) if override else names):
+        python = shutil.which(name, path=env['PATH'])
+        if python:
+            return python, env
+    raise RuntimeError('Python système introuvable. Vérifier CPLUSPLUSBLEND_PYTHON et le PATH.')
+
 def run(root,*args):
-    python=shutil.which('python.exe') or shutil.which('python')
-    if not python: raise RuntimeError('Python système introuvable')
-    env=os.environ.copy()
-    for key in ('PYTHONHOME','PYTHONPATH'): env.pop(key,None)
-    env['PYTHONIOENCODING']='utf-8'
+    python,env=runtime()
     ret=subprocess.run([python,str(root/'motion.py'),*map(str,args)],cwd=root,env=env,
         stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf8',errors='replace',
         creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=600)
@@ -100,7 +118,7 @@ def display(sh):
     sh.background_type='WORLD'
 
 def reuse_meshes(folder):
-    # A new edit changes the poses. Keep identical, immutable mesh files only once on NTFS.
+    # A new edit changes the poses. Keep identical, immutable mesh files only once on NTFS or APFS.
     existing=sorted((p.parent for p in folder.parent.glob('*/ready')),
                     key=lambda p:p.stat().st_mtime,reverse=True)
     if not existing:return

@@ -1,5 +1,5 @@
 """Session-only synchronisation. Blender data is accessed only on the main thread."""
-import bpy, os, subprocess, shutil, tempfile, time, traceback, uuid
+import bpy, subprocess, shutil, tempfile, time, traceback, uuid
 from pathlib import Path
 from bpy.app.handlers import persistent
 from . import core, meshes
@@ -46,8 +46,7 @@ def start(sc):
     if not bpy.app.timers.is_registered(timer):bpy.app.timers.register(timer,first_interval=.3)
 
 def spawn(ctx,sc,root,folder,direction,token):
-    python=shutil.which('python.exe') or shutil.which('python')
-    if not python:raise RuntimeError('Python système absent')
+    python,env=core.runtime()
     tmp=tempfile.TemporaryDirectory(dir=folder.parent,prefix='verify_')
     stage=Path(tmp.name)
     content=None
@@ -67,8 +66,6 @@ def spawn(ctx,sc,root,folder,direction,token):
     else:
         args=['pull',folder.name,str(stage/'capture')]
         show('C++ → Blender · calcul')
-    env=os.environ.copy()
-    for key in ('PYTHONHOME','PYTHONPATH'):env.pop(key,None)
     log=tempfile.TemporaryFile()
     proc=subprocess.Popen([python,str(Path(__file__).with_name('compile_job.py')),str(root/'motion.py'),*args],cwd=root,env=env,stdout=log,
                           stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))

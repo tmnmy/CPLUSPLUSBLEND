@@ -1,4 +1,4 @@
-bl_info = {"name":"C++BLEND", "author":"Codex", "version":(2,2,1),
+bl_info = {"name":"C++BLEND", "author":"Codex", "version":(2,3,0),
            "blender":(5,2,0), "location":"Vue 3D > N > C++BLEND", "category":"Animation",
            "description":"Importer, corriger et rendre un film C++BLEND instrumenté"}
 import bpy
@@ -73,7 +73,7 @@ class MG2_OT_folder(bpy.types.Operator):
                                ('RESET','Rétablir le dossier du film','Ne déplace pas les vidéos existantes')])
     @classmethod
     def description(cls,ctx,properties):
-        return {'LAST':'Ouvrir le dossier du dernier MP4 dans l’Explorateur',
+        return {'LAST':'Ouvrir le dossier du dernier MP4 dans le Finder ou l’Explorateur',
                 'NEXT':'Créer si nécessaire et ouvrir le dossier du prochain rendu',
                 'RESET':'Revenir à renders/<film> sans déplacer les vidéos'}.get(properties.action,'Dossier de sortie')
     def execute(self,ctx):
