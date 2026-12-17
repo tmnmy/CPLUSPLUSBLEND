@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   aquarium:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
